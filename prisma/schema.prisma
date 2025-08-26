@@ -1,0 +1,94 @@
+// This is your Prisma schema file
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id            String       @id @default(cuid())
+  email         String      @unique
+  avatar        String?     // URL to user's avatar
+  password      String
+  role          Role        @default(USER)
+  language      String      @default("en")
+  about         String?     @db.Text
+  files         File[]      // Files uploaded by the user
+  fileAccesses  FileAccess[] // Track file access history
+  sessions      Session[]
+  preferences   Json?       // Store user preferences
+  lastLoginAt   DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  // Additional security and tracking fields
+  failedLoginAttempts Int     @default(0)
+  lockedUntil         DateTime?
+  lastActivityAt      DateTime?
+  isActive           Boolean   @default(true)
+  deactivatedAt      DateTime?
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+}
+
+model File {
+  id            String       @id @default(cuid())
+  name          String
+  mimeType      String
+  data          Bytes       // Encrypted and compressed data
+  hash          String      // SHA-256 hash for integrity check
+  iv            Bytes       // Initialization Vector for encryption
+  metadata      Json        // PDF metadata
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isPublic      Boolean     @default(false)
+  pageCount     Int
+  title         String?     // Document title from PDF metadata
+  keywords      String[]    // Keywords from PDF metadata
+  isEncrypted   Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  accessLogs    FileAccess[]
+  version       Int         @default(1)  // For tracking document versions
+  checksum      String      // For data integrity verification
+  compressionRatio Float    // To track compression efficiency
+  lastAccessed  DateTime?   // Last time the file was accessed
+
+  @@index([hash])
+  @@index([userId])
+  @@index([title])
+  @@index([keywords])
+}
+
+model FileAccess {
+  id        String   @id @default(cuid())
+  fileId    String
+  userId    String
+  file      File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessType String  // 'view', 'download', 'print'
+  timestamp DateTime @default(now())
+  ipAddress String?
+  userAgent String?
+  success   Boolean  @default(true)
+  errorMsg  String?
+
+  @@index([fileId])
+  @@index([userId])
+  @@index([timestamp])
+}}
+}
