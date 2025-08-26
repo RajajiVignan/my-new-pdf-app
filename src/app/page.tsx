@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSession, signIn } from "next-auth/react";
 import { FiUpload, FiSend, FiCheckCircle, FiXCircle } from "react-icons/fi";
 import styles from "./page.module.css";
 
 export default function Home() {
+  const { data: session } = useSession();
   const [file, setFile] = useState<File | null>(null);
   const [fileObjectURL, setFileObjectURL] = useState<string | null>(null);
   const [chatHistory, setChatHistory] = useState<
@@ -12,6 +14,8 @@ export default function Home() {
   >([]);
   const [message, setMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -63,6 +67,47 @@ export default function Home() {
     }
   };
 
+  const handleUpload = async () => {
+    if (!file) return;
+
+    setUploading(true);
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload", true);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        const percentComplete = (event.loaded / event.total) * 100;
+        setProgress(percentComplete);
+      }
+    };
+
+    xhr.onload = () => {
+      setUploading(false);
+      setProgress(0);
+      // Handle success
+    };
+
+    xhr.onerror = () => {
+      setUploading(false);
+      setProgress(0);
+      // Handle error
+    };
+
+    xhr.send(formData);
+  };
+
+  if (!session) {
+    return (
+      <div>
+        <p>You must be signed in to upload files.</p>
+        <button onClick={() => signIn()}>Sign in</button>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.container}>
       <div className={styles.mainContent}>
@@ -85,6 +130,7 @@ export default function Home() {
               />
             </label>
           </div>
+          {uploading && <progress value={progress} max="100" />}
           {file && (
             <div className={styles.previewContainer}>
               <h2 className={styles.previewTitle}>File Preview</h2>
@@ -96,9 +142,9 @@ export default function Home() {
           )}
         </div>
         <div className={styles.buttonContainer}>
-          <button className={`${styles.button} ${styles.approveButton}`}>
+          <button className={`${styles.button} ${styles.approveButton}`} onClick={handleUpload} disabled={!file || uploading}>
             <FiCheckCircle className={styles.buttonIcon} />
-            Approve
+            {uploading ? `Uploading... ${progress.toFixed(2)}%` : "Approve and Upload"}
           </button>
           <button className={`${styles.button} ${styles.rejectButton}`}>
             <FiXCircle className={styles.buttonIcon} />
